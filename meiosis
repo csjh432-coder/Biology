@@ -1,0 +1,517 @@
+import React, { useState, useEffect } from 'react';
+import { ArrowRight, ArrowLeft, RefreshCw, Info, Play, Pause } from 'lucide-react';
+
+// 定義減數分裂的階段資料
+const STAGES = [
+  {
+    id: 'intro',
+    title: '減數分裂簡介',
+    description: '減數分裂是產生生殖細胞（精子或卵子）的特殊細胞分裂過程。一個母細胞經過兩次連續的分裂，最終產生四個子細胞，染色體數目減半。',
+    shortDesc: '準備開始',
+    cellCount: 1,
+    ploidy: '2N'
+  },
+  {
+    id: 'interphase',
+    title: '間期 (Interphase)',
+    description: '在進入分裂前，細胞會進行 DNA 複製。染色體此時呈現細絲狀（染色質）。雖然 DNA 含量加倍，但染色體數目仍視為 2N。',
+    shortDesc: 'DNA 複製',
+    cellCount: 1,
+    ploidy: '2N (DNA加倍)'
+  },
+  {
+    id: 'prophase1',
+    title: '前期 I (Prophase I)',
+    description: '染色質濃縮成染色體。同源染色體（一條來自父方，一條來自母方）配對形成「四分體」。此時可能發生「互換」(Crossing over)，交換遺傳物質，增加多樣性。',
+    shortDesc: '同源染色體聯會',
+    cellCount: 1,
+    ploidy: '2N'
+  },
+  {
+    id: 'metaphase1',
+    title: '中期 I (Metaphase I)',
+    description: '同源染色體成對地排列在細胞中央的赤道板上。紡錘絲附著在同源染色體的著絲點上。',
+    shortDesc: '同源染色體排列中央',
+    cellCount: 1,
+    ploidy: '2N'
+  },
+  {
+    id: 'anaphase1',
+    title: '後期 I (Anaphase I)',
+    description: '關鍵步驟！同源染色體分離，分別移向細胞兩極。注意：姊妹染色單體此時仍然連在一起，沒有分開。',
+    shortDesc: '同源染色體分離',
+    cellCount: 1,
+    ploidy: '2N → N'
+  },
+  {
+    id: 'telophase1',
+    title: '末期 I (Telophase I)',
+    description: '細胞質分裂，形成兩個子細胞。每個子細胞現在只含有一組染色體（單倍體 N），但每條染色體仍由兩條姊妹染色單體組成。',
+    shortDesc: '形成兩個子細胞',
+    cellCount: 2,
+    ploidy: 'N (含姊妹染色單體)'
+  },
+  {
+    id: 'prophase2',
+    title: '前期 II (Prophase II)',
+    description: '兩個子細胞中的染色體再次顯現。紡錘絲重新形成。注意：這裡沒有再進行 DNA 複製。',
+    shortDesc: '準備第二次分裂',
+    cellCount: 2,
+    ploidy: 'N'
+  },
+  {
+    id: 'metaphase2',
+    title: '中期 II (Metaphase II)',
+    description: '染色體（不再是成對的同源染色體）排列在各細胞的中央赤道板上。',
+    shortDesc: '染色體排列中央',
+    cellCount: 2,
+    ploidy: 'N'
+  },
+  {
+    id: 'anaphase2',
+    title: '後期 II (Anaphase II)',
+    description: '著絲點分裂，姊妹染色單體終於分離！它們變成獨立的染色體，被拉向兩極。',
+    shortDesc: '姊妹染色單體分離',
+    cellCount: 2,
+    ploidy: 'N'
+  },
+  {
+    id: 'telophase2',
+    title: '末期 II (Telophase II)',
+    description: '核膜重新形成，細胞質分裂。最終產生四個子細胞，每個都是單倍體 (N)，且遺傳物質各不相同。',
+    shortDesc: '形成四個子細胞',
+    cellCount: 4,
+    ploidy: 'N'
+  }
+];
+
+const Chromosome = ({ type, x, y, rotation = 0, scale = 1, color, isSisterSeparated = false, opacity = 1 }) => {
+  // 簡單的染色體繪製
+  const stickStyle = { stroke: color, strokeWidth: 4, strokeLinecap: 'round' };
+  
+  return (
+    <g transform={`translate(${x}, ${y}) rotate(${rotation}) scale(${scale})`} style={{ opacity, transition: 'all 0.5s ease' }}>
+      {/* 染色體結構 */}
+      {!isSisterSeparated ? (
+        // X 型染色體 (含姊妹染色單體)
+        <g>
+          <path d="M-6 -15 L6 15" {...stickStyle} />
+          <path d="M6 -15 L-6 15" {...stickStyle} />
+          <circle cx="0" cy="0" r="2" fill="white" stroke={color} strokeWidth="1" />
+        </g>
+      ) : (
+        // I 型染色體 (單一染色單體)
+        <g>
+          <path d="M0 -15 L0 15" {...stickStyle} />
+          <circle cx="0" cy="0" r="2" fill="white" stroke={color} strokeWidth="1" />
+        </g>
+      )}
+    </g>
+  );
+};
+
+const CellVisualization = ({ stageId }) => {
+  // 定義顏色
+  const paternalColor = "#3B82F6"; // 藍色 (父方)
+  const maternalColor = "#EF4444"; // 紅色 (母方)
+
+  // 根據階段渲染不同的 SVG 內容
+  const renderContent = () => {
+    switch (stageId) {
+      case 'intro':
+        return (
+          <g>
+             <circle cx="200" cy="150" r="80" fill="#F3F4F6" stroke="#4B5563" strokeWidth="2" strokeDasharray="5,5" />
+             <text x="200" y="150" textAnchor="middle" fill="#9CA3AF" fontSize="14">原始生殖母細胞</text>
+          </g>
+        );
+
+      case 'interphase':
+        return (
+          <g>
+            <circle cx="200" cy="150" r="80" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
+            <text x="200" y="50" textAnchor="middle" fill="#1F2937" fontSize="14">DNA 複製中...</text>
+            {/* 染色質狀態 (雜亂線條) */}
+            <path d="M160 140 Q180 120 200 140 T240 140" fill="none" stroke={paternalColor} strokeWidth="1" opacity="0.6" />
+            <path d="M160 160 Q180 180 200 160 T240 160" fill="none" stroke={maternalColor} strokeWidth="1" opacity="0.6" />
+            <path d="M170 130 Q190 150 210 130" fill="none" stroke={paternalColor} strokeWidth="1" opacity="0.6" />
+            <path d="M170 170 Q190 150 210 170" fill="none" stroke={maternalColor} strokeWidth="1" opacity="0.6" />
+          </g>
+        );
+
+      case 'prophase1':
+        return (
+          <g>
+            <circle cx="200" cy="150" r="80" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
+            {/* 兩對同源染色體聯會 */}
+            <text x="200" y="50" textAnchor="middle" fill="#1F2937" fontSize="14">聯會與互換</text>
+            
+            {/* 大對 */}
+            <g transform="translate(180, 130)">
+              <Chromosome x={0} y={0} color={paternalColor} rotation={10} />
+              <Chromosome x={10} y={0} color={maternalColor} rotation={-10} />
+            </g>
+            {/* 小對 */}
+            <g transform="translate(210, 160)">
+              <Chromosome x={0} y={0} color={paternalColor} scale={0.7} rotation={15} />
+              <Chromosome x={8} y={0} color={maternalColor} scale={0.7} rotation={-15} />
+            </g>
+          </g>
+        );
+
+      case 'metaphase1':
+        return (
+          <g>
+            <circle cx="200" cy="150" r="80" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
+            <line x1="200" y1="70" x2="200" y2="230" stroke="#E5E7EB" strokeWidth="2" strokeDasharray="4" />
+            
+            {/* 排列在赤道板 */}
+            <Chromosome x={180} y={120} color={paternalColor} />
+            <Chromosome x={220} y={120} color={maternalColor} />
+            
+            <Chromosome x={180} y={180} color={maternalColor} scale={0.7} /> {/* 隨機排列示範：母方在左 */}
+            <Chromosome x={220} y={180} color={paternalColor} scale={0.7} />
+          </g>
+        );
+
+      case 'anaphase1':
+        return (
+          <g>
+            <ellipse cx="200" cy="150" rx="90" ry="80" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="2" />
+            
+            {/* 同源染色體分離 */}
+            <g transform="translate(-30, 0)">
+              <Chromosome x={160} y={120} color={paternalColor} rotation={-20} />
+              <Chromosome x={160} y={180} color={maternalColor} scale={0.7} rotation={-20} />
+            </g>
+            
+            <g transform="translate(30, 0)">
+              <Chromosome x={240} y={120} color={maternalColor} rotation={20} />
+              <Chromosome x={240} y={180} color={paternalColor} scale={0.7} rotation={20} />
+            </g>
+            
+            {/* 箭頭指示 */}
+            <path d="M190 150 L150 150" stroke="#9CA3AF" strokeWidth="2" markerEnd="url(#arrow)" />
+            <path d="M210 150 L250 150" stroke="#9CA3AF" strokeWidth="2" markerEnd="url(#arrow)" />
+          </g>
+        );
+
+      case 'telophase1':
+        return (
+          <g>
+            {/* 兩個子細胞 */}
+            <circle cx="140" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            <circle cx="260" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            
+            {/* 左細胞內容 */}
+            <Chromosome x={140} y={135} color={paternalColor} scale={0.8} />
+            <Chromosome x={140} y={165} color={maternalColor} scale={0.5} />
+            
+            {/* 右細胞內容 */}
+            <Chromosome x={260} y={135} color={maternalColor} scale={0.8} />
+            <Chromosome x={260} y={165} color={paternalColor} scale={0.5} />
+          </g>
+        );
+
+      case 'prophase2':
+        return (
+          <g>
+            <circle cx="140" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            <circle cx="260" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            
+            <text x="200" y="60" textAnchor="middle" fill="#1F2937" fontSize="14">紡錘絲重新形成</text>
+
+             {/* 左細胞 */}
+            <Chromosome x={140} y={140} color={paternalColor} scale={0.8} rotation={15} />
+            <Chromosome x={150} y={160} color={maternalColor} scale={0.5} rotation={-10} />
+            
+            {/* 右細胞 */}
+            <Chromosome x={260} y={140} color={maternalColor} scale={0.8} rotation={-15} />
+            <Chromosome x={250} y={160} color={paternalColor} scale={0.5} rotation={10} />
+          </g>
+        );
+
+      case 'metaphase2':
+        return (
+          <g>
+            <circle cx="140" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            <circle cx="260" cy="150" r="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+
+             {/* 垂直排列 */}
+            {/* 左 */}
+            <line x1="140" y1="110" x2="140" y2="190" stroke="#E5E7EB" strokeWidth="1" strokeDasharray="3" />
+            <Chromosome x={140} y={135} color={paternalColor} scale={0.8} rotation={90} />
+            <Chromosome x={140} y={165} color={maternalColor} scale={0.5} rotation={90} />
+            
+            {/* 右 */}
+            <line x1="260" y1="110" x2="260" y2="190" stroke="#E5E7EB" strokeWidth="1" strokeDasharray="3" />
+            <Chromosome x={260} y={135} color={maternalColor} scale={0.8} rotation={90} />
+            <Chromosome x={260} y={165} color={paternalColor} scale={0.5} rotation={90} />
+          </g>
+        );
+
+      case 'anaphase2':
+        return (
+          <g>
+            <ellipse cx="140" cy="150" rx="55" ry="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            <ellipse cx="260" cy="150" rx="55" ry="50" fill="#F0FDF4" stroke="#16A34A" strokeWidth="2" />
+            
+            {/* 左細胞分離 */}
+            <g transform="translate(-10,0)">
+                {/* 左邊的 chromatids */}
+                <Chromosome x={125} y={135} color={paternalColor} scale={0.8} rotation={-90} isSisterSeparated={true} />
+                <Chromosome x={125} y={165} color={maternalColor} scale={0.5} rotation={-90} isSisterSeparated={true} />
+            </g>
+             <g transform="translate(10,0)">
+                {/* 右邊的 chromatids */}
+                <Chromosome x={155} y={135} color={paternalColor} scale={0.8} rotation={90} isSisterSeparated={true} />
+                <Chromosome x={155} y={165} color={maternalColor} scale={0.5} rotation={90} isSisterSeparated={true} />
+            </g>
+
+            {/* 右細胞分離 */}
+            <g transform="translate(-10,0)">
+                 <Chromosome x={245} y={135} color={maternalColor} scale={0.8} rotation={-90} isSisterSeparated={true} />
+                 <Chromosome x={245} y={165} color={paternalColor} scale={0.5} rotation={-90} isSisterSeparated={true} />
+            </g>
+             <g transform="translate(10,0)">
+                 <Chromosome x={275} y={135} color={maternalColor} scale={0.8} rotation={90} isSisterSeparated={true} />
+                 <Chromosome x={275} y={165} color={paternalColor} scale={0.5} rotation={90} isSisterSeparated={true} />
+            </g>
+          </g>
+        );
+
+      case 'telophase2':
+        return (
+          <g>
+             {/* 最終四個細胞 */}
+             <g transform="translate(0, -30)">
+                <circle cx="100" cy="120" r="35" fill="#FFFBEB" stroke="#D97706" strokeWidth="2" />
+                <Chromosome x={100} y={115} color={paternalColor} scale={0.8} rotation={0} isSisterSeparated={true} />
+                <Chromosome x={100} y={135} color={maternalColor} scale={0.5} rotation={0} isSisterSeparated={true} />
+
+                <circle cx="180" cy="120" r="35" fill="#FFFBEB" stroke="#D97706" strokeWidth="2" />
+                <Chromosome x={180} y={115} color={paternalColor} scale={0.8} rotation={0} isSisterSeparated={true} />
+                <Chromosome x={180} y={135} color={maternalColor} scale={0.5} rotation={0} isSisterSeparated={true} />
+             </g>
+
+             <g transform="translate(0, 30)">
+                <circle cx="220" cy="180" r="35" fill="#FFFBEB" stroke="#D97706" strokeWidth="2" />
+                <Chromosome x={220} y={175} color={maternalColor} scale={0.8} rotation={0} isSisterSeparated={true} />
+                <Chromosome x={220} y={195} color={paternalColor} scale={0.5} rotation={0} isSisterSeparated={true} />
+
+                <circle cx="300" cy="180" r="35" fill="#FFFBEB" stroke="#D97706" strokeWidth="2" />
+                <Chromosome x={300} y={175} color={maternalColor} scale={0.8} rotation={0} isSisterSeparated={true} />
+                <Chromosome x={300} y={195} color={paternalColor} scale={0.5} rotation={0} isSisterSeparated={true} />
+             </g>
+             
+             <text x="200" y="260" textAnchor="middle" fill="#1F2937" fontSize="14">四個單倍體子細胞 (n)</text>
+          </g>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="w-full h-full flex items-center justify-center bg-white rounded-lg border border-gray-200 shadow-inner overflow-hidden">
+      <svg viewBox="0 0 400 300" className="w-full max-w-lg h-auto">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+            <path d="M0,0 L0,6 L9,3 z" fill="#9CA3AF" />
+          </marker>
+        </defs>
+        {renderContent()}
+      </svg>
+    </div>
+  );
+};
+
+const MeiosisApp = () => {
+  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  const currentStage = STAGES[currentStepIndex];
+
+  const nextStep = () => {
+    if (currentStepIndex < STAGES.length - 1) {
+      setCurrentStepIndex(prev => prev + 1);
+    } else {
+      setIsPlaying(false); // Stop playing if reached the end
+    }
+  };
+
+  const prevStep = () => {
+    if (currentStepIndex > 0) {
+      setCurrentStepIndex(prev => prev - 1);
+    }
+  };
+
+  const reset = () => {
+    setCurrentStepIndex(0);
+    setIsPlaying(false);
+  };
+
+  const togglePlay = () => {
+    setIsPlaying(!isPlaying);
+  };
+
+  // Auto-play effect
+  useEffect(() => {
+    let interval;
+    if (isPlaying) {
+      interval = setInterval(() => {
+        if (currentStepIndex < STAGES.length - 1) {
+          setCurrentStepIndex(prev => prev + 1);
+        } else {
+          setIsPlaying(false);
+          clearInterval(interval);
+        }
+      }, 3000); // 3 seconds per step
+    }
+    return () => clearInterval(interval);
+  }, [isPlaying, currentStepIndex]);
+
+  // Determine global phase (Meiosis I or II)
+  const getPhaseLabel = (id) => {
+    if (id.includes('1')) return '第一階段：減數分裂 I (同源染色體分離)';
+    if (id.includes('2')) return '第二階段：減數分裂 II (姊妹染色單體分離)';
+    if (id === 'interphase') return '準備階段';
+    return '概覽';
+  };
+
+  const phaseColor = (id) => {
+    if (id.includes('1')) return 'text-blue-600 bg-blue-50';
+    if (id.includes('2')) return 'text-orange-600 bg-orange-50';
+    return 'text-gray-600 bg-gray-50';
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-4 font-sans text-gray-800 flex flex-col items-center">
+      
+      {/* Header */}
+      <header className="mb-6 text-center">
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">減數分裂互動教學</h1>
+        <p className="text-gray-600">探索生殖細胞形成的奧秘</p>
+      </header>
+
+      {/* Main Content Card */}
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl overflow-hidden flex flex-col md:flex-row">
+        
+        {/* Left: Visualization */}
+        <div className="w-full md:w-3/5 p-6 bg-gray-100 flex flex-col justify-center items-center relative">
+            <div className={`absolute top-4 left-4 px-3 py-1 rounded-full text-xs font-semibold ${phaseColor(currentStage.id)}`}>
+                {getPhaseLabel(currentStage.id)}
+            </div>
+            <CellVisualization stageId={currentStage.id} />
+            <div className="mt-4 flex justify-between w-full max-w-xs text-sm text-gray-500 font-mono">
+                <span>細胞數: {currentStage.cellCount}</span>
+                <span>套數: {currentStage.ploidy}</span>
+            </div>
+        </div>
+
+        {/* Right: Controls & Info */}
+        <div className="w-full md:w-2/5 p-6 flex flex-col justify-between border-l border-gray-100">
+          <div>
+            <div className="flex items-center space-x-2 mb-4">
+              <span className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold">
+                {currentStepIndex + 1}
+              </span>
+              <h2 className="text-xl font-bold text-gray-900">{currentStage.title}</h2>
+            </div>
+            
+            <div className="prose prose-sm text-gray-600 mb-6">
+              <p className="text-lg leading-relaxed">{currentStage.description}</p>
+            </div>
+
+            {/* Key Concept Box */}
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
+                <div className="flex items-center mb-2">
+                    <Info className="w-4 h-4 text-yellow-600 mr-2" />
+                    <span className="text-xs font-bold text-yellow-700 uppercase tracking-wider">關鍵重點</span>
+                </div>
+                <p className="text-sm text-yellow-800 font-medium">
+                    {currentStage.shortDesc}
+                </p>
+            </div>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="mb-6">
+             <div className="w-full bg-gray-200 rounded-full h-2">
+                <div 
+                    className="bg-indigo-600 h-2 rounded-full transition-all duration-500" 
+                    style={{ width: `${((currentStepIndex + 1) / STAGES.length) * 100}%` }}
+                ></div>
+             </div>
+             <div className="flex justify-between text-xs text-gray-400 mt-1">
+                <span>開始</span>
+                <span>完成</span>
+             </div>
+          </div>
+
+          {/* Control Buttons */}
+          <div className="grid grid-cols-4 gap-2">
+             <button 
+                onClick={reset}
+                className="col-span-1 flex items-center justify-center p-2 rounded-lg border border-gray-300 hover:bg-gray-50 text-gray-600 transition"
+                title="重新開始"
+            >
+                <RefreshCw className="w-5 h-5" />
+            </button>
+            
+            <button 
+                onClick={prevStep}
+                disabled={currentStepIndex === 0}
+                className="col-span-1 flex items-center justify-center p-2 rounded-lg bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+            >
+                <ArrowLeft className="w-5 h-5" />
+            </button>
+
+            <button 
+                onClick={togglePlay}
+                className="col-span-1 flex items-center justify-center p-2 rounded-lg bg-indigo-100 border border-indigo-200 hover:bg-indigo-200 text-indigo-700 transition"
+                title={isPlaying ? "暫停" : "自動播放"}
+            >
+                {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5" />}
+            </button>
+
+            <button 
+                onClick={nextStep}
+                disabled={currentStepIndex === STAGES.length - 1}
+                className="col-span-1 flex items-center justify-center p-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 disabled:cursor-not-allowed shadow-md transition"
+            >
+                <ArrowRight className="w-5 h-5" />
+            </button>
+          </div>
+
+        </div>
+      </div>
+      
+      {/* Footer Info */}
+      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-4xl w-full">
+         <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+            <h3 className="font-bold text-gray-800 mb-2 flex items-center">
+                <span className="w-2 h-2 bg-blue-500 rounded-full mr-2"></span>
+                減數分裂 I 的特徵
+            </h3>
+            <p className="text-sm text-gray-600">
+                主要是<span className="font-bold text-blue-600">同源染色體</span>的分離。染色體數目從 2N 減半為 N，但每個染色體仍含有兩個姊妹染色單體。
+            </p>
+         </div>
+         <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+            <h3 className="font-bold text-gray-800 mb-2 flex items-center">
+                <span className="w-2 h-2 bg-orange-500 rounded-full mr-2"></span>
+                減數分裂 II 的特徵
+            </h3>
+            <p className="text-sm text-gray-600">
+                類似有絲分裂，主要是<span className="font-bold text-orange-600">姊妹染色單體</span>的分離。最終形成含有單套 DNA 的配子。
+            </p>
+         </div>
+      </div>
+
+    </div>
+  );
+};
+
+export default MeiosisApp;
